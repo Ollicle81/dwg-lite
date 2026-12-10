@@ -16,6 +16,8 @@
     <button id="btn-zoom-out" title="Zoom out (−)">−</button>
     <button id="btn-zoom-in" title="Zoom in (+)">+</button>
     <span class="sep"></span>
+    <button id="btn-measure" title="Measure distances (M)">Measure</button>
+    <span class="sep"></span>
     <button id="btn-layers" title="Toggle layer panel">Layers</button>
     <button id="btn-theme" title="Toggle dark mode">☾</button>
     <button id="btn-export" title="Download as SVG">Save SVG</button>
@@ -26,6 +28,7 @@
   <main id="stage">
     <div id="viewport">
       <div id="holder" hidden></div>
+      <svg id="measure-overlay" hidden></svg>
     </div>
 
     <aside id="layer-panel" hidden>
@@ -63,6 +66,7 @@
     <span id="status-file">No file</span>
     <span id="status-info"></span>
     <span class="spacer"></span>
+    <span id="status-hint"></span>
     <span id="status-coords"></span>
     <span id="status-zoom">100%</span>
   </footer>

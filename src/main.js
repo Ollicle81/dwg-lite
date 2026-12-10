@@ -1,5 +1,6 @@
 import { LibreDwg, Dwg_File_Type } from '../vendor/dist/libredwg-web.js';
 import { aciToHex, annotateLayers, buildLayerIndex, collectLayers, formatBytes, parseSvg } from './dwg.js';
+import { angleDeg, dist, formatAngle, formatLength } from './measure.js';
 import { PanZoom } from './panzoom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +12,9 @@ const els = {
   btnZoomIn: $('btn-zoom-in'),
   btnZoomOut: $('btn-zoom-out'),
   btnTheme: $('btn-theme'),
+  btnMeasure: $('btn-measure'),
+  overlay: $('measure-overlay'),
+  statusHint: $('status-hint'),
   btnLayers: $('btn-layers'),
   btnExport: $('btn-export'),
   viewport: $('viewport'),
@@ -41,9 +45,18 @@ const state = {
   objectCount: 0,
 };
 
+const measure = {
+  active: false,
+  chains: [],
+  current: null,
+  cursor: null,
+  downPos: null,
+};
+
 const pz = new PanZoom(els.viewport, els.holder);
 pz.onZoom = (scale) => {
   els.statusZoom.textContent = `${Math.round(scale * 100)}%`;
+  renderMeasure();
 };
 pz.onFit = () => fitView();
 
@@ -120,6 +133,11 @@ function render(file, db, raw) {
     state.layerElements.get(name).push(g);
   }
   applyVisibility();
+
+  measure.chains = [];
+  measure.current = null;
+  measure.cursor = null;
+  renderMeasure();
 
   els.empty.hidden = true;
   els.holder.hidden = false;
@@ -228,19 +246,110 @@ async function openSample(name) {
   openFile(new File([blob], name));
 }
 
-function updateCoords(e) {
-  if (!state.viewBox) {
-    els.statusCoords.textContent = '';
+function renderMeasure() {
+  if (!measure.active && measure.chains.length === 0 && !measure.current) {
+    els.overlay.hidden = true;
     return;
   }
+  els.overlay.hidden = false;
+  const parts = [];
+  const chains = [...measure.chains];
+  if (measure.current && measure.current.length > 0) chains.push(measure.current);
+
+  for (const chain of chains) {
+    const pts = chain.map(screenFromDrawing);
+    if (pts.some((p) => p == null)) continue;
+    for (const p of pts) parts.push(`<circle cx="${p.x}" cy="${p.y}" r="3" />`);
+    if (pts.length > 1) {
+      parts.push(`<polyline points="${pts.map((p) => `${p.x},${p.y}`).join(' ')}" />`);
+      for (let i = 1; i < pts.length; i++) {
+        const mid = { x: (pts[i - 1].x + pts[i].x) / 2, y: (pts[i - 1].y + pts[i].y) / 2 };
+        parts.push(`<text x="${mid.x}" y="${mid.y - 7}">${formatLength(dist(chain[i - 1], chain[i]))}</text>`);
+      }
+      const last = pts[pts.length - 1];
+      const total = chain.reduce((sum, _, i) => (i > 0 ? sum + dist(chain[i - 1], chain[i]) : 0), 0);
+      parts.push(`<text class="total" x="${last.x}" y="${last.y + 16}">Σ ${formatLength(total)}</text>`);
+    }
+  }
+
+  if (measure.active && measure.current && measure.current.length > 0 && measure.cursor) {
+    const from = measure.current[measure.current.length - 1];
+    const a = screenFromDrawing(from);
+    const b = screenFromDrawing(measure.cursor);
+    if (a && b) {
+      parts.push(`<polyline class="live" points="${a.x},${a.y} ${b.x},${b.y}" />`);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      parts.push(`<text x="${mid.x}" y="${mid.y - 7}">${formatLength(dist(from, measure.cursor))} · ${formatAngle(angleDeg(from, measure.cursor))}</text>`);
+    }
+  }
+  els.overlay.innerHTML = parts.join('\n');
+}
+
+function setMeasureMode(active) {
+  measure.active = active;
+  els.btnMeasure.classList.toggle('active', active);
+  els.viewport.classList.toggle('measuring', active);
+  els.statusHint.textContent = active
+    ? 'Measure: click to add points · drag to pan · right-click or double-click ends a chain · Esc cancels'
+    : '';
+  if (!active) {
+    if (measure.current && measure.current.length > 1) measure.chains.push(measure.current);
+    measure.current = null;
+    measure.cursor = null;
+  }
+  renderMeasure();
+}
+
+function toggleMeasure() {
+  if (!state.viewBox) return;
+  setMeasureMode(!measure.active);
+}
+
+function finishMeasureChain() {
+  if (measure.current && measure.current.length > 1) measure.chains.push(measure.current);
+  measure.current = null;
+  renderMeasure();
+}
+
+function cancelMeasure() {
+  if (measure.current) {
+    measure.current = null;
+  } else {
+    measure.chains = [];
+  }
+  renderMeasure();
+}
+
+function updateCoords(e) {
+  const p = drawingFromEvent(e);
+  els.statusCoords.textContent = p ? `${p.x.toFixed(2)}, ${p.y.toFixed(2)}` : '';
+}
+
+function drawingFromEvent(e) {
+  if (!state.viewBox) return null;
   const svg = els.holder.querySelector('svg');
-  if (!svg) return;
+  if (!svg) return null;
   const r = svg.getBoundingClientRect();
-  if (r.width === 0 || r.height === 0) return;
+  if (r.width === 0 || r.height === 0) return null;
   const vb = state.viewBox;
-  const x = vb.x + ((e.clientX - r.left) / r.width) * vb.w;
-  const y = -(vb.y + ((e.clientY - r.top) / r.height) * vb.h);
-  els.statusCoords.textContent = `${x.toFixed(2)}, ${y.toFixed(2)}`;
+  return {
+    x: vb.x + ((e.clientX - r.left) / r.width) * vb.w,
+    y: -(vb.y + ((e.clientY - r.top) / r.height) * vb.h),
+  };
+}
+
+function screenFromDrawing(p) {
+  if (!state.viewBox) return null;
+  const svg = els.holder.querySelector('svg');
+  if (!svg) return null;
+  const r = svg.getBoundingClientRect();
+  const vp = els.viewport.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return null;
+  const vb = state.viewBox;
+  return {
+    x: ((p.x - vb.x) / vb.w) * r.width + (r.left - vp.left),
+    y: ((-p.y - vb.y) / vb.h) * r.height + (r.top - vp.top),
+  };
 }
 
 els.btnOpen.addEventListener('click', () => els.fileInput.click());
@@ -267,6 +376,42 @@ els.samples.addEventListener('click', (e) => {
 els.viewport.addEventListener('pointermove', updateCoords);
 els.viewport.addEventListener('pointerleave', () => {
   els.statusCoords.textContent = '';
+  measure.cursor = null;
+  renderMeasure();
+});
+
+els.btnMeasure.addEventListener('click', toggleMeasure);
+els.viewport.addEventListener('pointerdown', (e) => {
+  if (measure.active && e.button === 0) measure.downPos = { x: e.clientX, y: e.clientY };
+});
+els.viewport.addEventListener('pointerup', (e) => {
+  if (!measure.active || e.button !== 0 || !measure.downPos) return;
+  const moved = Math.hypot(e.clientX - measure.downPos.x, e.clientY - measure.downPos.y);
+  measure.downPos = null;
+  if (moved > 5) return;
+  const p = drawingFromEvent(e);
+  if (!p) return;
+  if (!measure.current) measure.current = [];
+  measure.current.push(p);
+  renderMeasure();
+});
+els.viewport.addEventListener('contextmenu', (e) => {
+  if (measure.active) {
+    e.preventDefault();
+    finishMeasureChain();
+  }
+});
+els.viewport.addEventListener('dblclick', (e) => {
+  if (measure.active) {
+    e.preventDefault();
+    e.stopPropagation();
+    finishMeasureChain();
+  }
+}, true);
+els.viewport.addEventListener('pointermove', (e) => {
+  if (!measure.active) return;
+  measure.cursor = drawingFromEvent(e);
+  renderMeasure();
 });
 
 document.addEventListener('keydown', (e) => {
@@ -274,6 +419,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'f' || e.key === 'F') fitView();
   if (e.key === '+' || e.key === '=') pz.zoomBy(1.25);
   if (e.key === '-') pz.zoomBy(0.8);
+  if (e.key === 'm' || e.key === 'M') toggleMeasure();
+  if (e.key === 'Escape' && measure.active) cancelMeasure();
 });
 
 const dropTarget = document.body;

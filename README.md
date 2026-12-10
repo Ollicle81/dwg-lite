@@ -8,6 +8,10 @@ your machine.
 
 - Opens DWG (R14 through 2018) and DXF files, entirely client-side
 - Pan (drag), zoom (wheel / buttons), fit to view (double-click or `F`)
+- Measure tool: click to chain measurement points with live distance and
+  angle labels, totals per chain, anchored in drawing coordinates so they
+  survive pan/zoom (toggle with `M`, right-click/double-click ends a chain,
+  `Esc` cancels)
 - Layer panel: per-layer visibility, color swatch, object count, off/frozen/locked state
 - Dark and light themes
 - Export the current view (with hidden layers removed) as SVG
