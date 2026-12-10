@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DWG Lite — free DWG viewer</title>
+  <link rel="stylesheet" href="src/style.css" />
+</head>
+<body>
+  <header id="toolbar">
+    <span class="brand">DWG<b>Lite</b></span>
+    <button id="btn-open" class="primary">Open…</button>
+    <input type="file" id="file-input" accept=".dwg,.dxf" hidden />
+    <span class="sep"></span>
+    <button id="btn-fit" title="Fit to view (F)">Fit</button>
+    <button id="btn-zoom-out" title="Zoom out (−)">−</button>
+    <button id="btn-zoom-in" title="Zoom in (+)">+</button>
+    <span class="sep"></span>
+    <button id="btn-layers" title="Toggle layer panel">Layers</button>
+    <button id="btn-theme" title="Toggle dark mode">☾</button>
+    <button id="btn-export" title="Download as SVG">Save SVG</button>
+    <span class="spacer"></span>
+    <a class="hint" href="https://github.com/mlightcad/libredwg-web" target="_blank" rel="noopener">powered by LibreDWG</a>
+  </header>
+
+  <main id="stage">
+    <div id="viewport">
+      <div id="holder" hidden></div>
+    </div>
+
+    <aside id="layer-panel" hidden>
+      <div class="panel-head">
+        <span>Layers</span>
+        <span class="panel-actions">
+          <button id="layer-show-all" class="link">all</button>
+          <button id="layer-hide-all" class="link">none</button>
+        </span>
+      </div>
+      <div id="layer-list"></div>
+    </aside>
+
+    <div id="empty">
+      <div class="empty-card">
+        <h1>Drop a DWG file here</h1>
+        <p>Everything runs locally in your browser — files are never uploaded.</p>
+        <p class="muted">Supported: DWG (R14 – 2018) and DXF · or try a sample:</p>
+        <div id="samples">
+          <button data-sample="line_2007.dwg">line</button>
+          <button data-sample="circle_2007.dwg">circle</button>
+          <button data-sample="arc_2007.dwg">arc</button>
+          <button data-sample="ellipse_2007.dwg">ellipse</button>
+          <button data-sample="point2d_2007.dwg">point</button>
+          <button data-sample="polyline2d_line_2007.dwg">polyline</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="loading" hidden><div class="spinner"></div><span>Loading…</span></div>
+    <div id="error" class="error-toast" hidden></div>
+  </main>
+
+  <footer id="status">
+    <span id="status-file">No file</span>
+    <span id="status-info"></span>
+    <span class="spacer"></span>
+    <span id="status-coords"></span>
+    <span id="status-zoom">100%</span>
+  </footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

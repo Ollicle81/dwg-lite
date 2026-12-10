@@ -1,0 +1,15 @@
+{
+  "name": "dwg-lite-viewer",
+  "version": "1.0.0",
+  "description": "A lightweight, fully client-side open source viewer for DWG and DXF files",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "sync-vendor": "node script/sync-vendor.mjs"
+  },
+  "dependencies": {
+    "@mlightcad/libredwg-web": "0.9.11"
+  }
+}
