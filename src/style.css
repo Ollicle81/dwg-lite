@@ -80,6 +80,9 @@ button.link { border: none; padding: 2px 4px; color: var(--accent); text-decorat
 
 #holder { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 #holder svg { display: block; }
+#holder.moving { will-change: transform; }
+/* Nothing in the drawing is clickable, so skip hit-testing thousands of shapes. */
+#holder, #holder * { pointer-events: none; }
 /* Scaled-up blocks must not thicken their lines. Bare selectors also reach <use> copies. */
 line, path, circle, ellipse { vector-effect: non-scaling-stroke; }
 /* Invert only when the drawing's ink would clash with the canvas. */

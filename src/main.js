@@ -59,9 +59,11 @@ const measure = {
 const pz = new PanZoom(els.viewport, els.holder);
 pz.onZoom = (scale) => {
   els.statusZoom.textContent = `${Math.round(scale * 100)}%`;
-  // Keep linework about one screen pixel wide at any zoom.
-  els.holder.querySelector('svg > g')?.setAttribute('stroke-width', String(1 / scale));
   renderMeasure();
+};
+pz.onSettle = (scale) => {
+  // Keep linework about one screen pixel wide. This redraws everything, so wait until still.
+  els.holder.querySelector('svg > g')?.setAttribute('stroke-width', String(1 / scale));
 };
 pz.onFit = () => fitView();
 

@@ -11,6 +11,8 @@ export class PanZoom {
     this.maxScale = 5000;
     this.onZoom = null;
     this.onFit = null;
+    this.onSettle = null;
+    this._settleTimer = null;
     this._dragging = false;
     this._lastX = 0;
     this._lastY = 0;
@@ -54,9 +56,22 @@ export class PanZoom {
 
   _endDrag() {
     this._dragging = false;
+    if (this.target.classList.contains('moving')) this._settleSoon();
+  }
+
+  // While moving, the browser slides a cached bitmap; once still, it redraws sharply.
+  _settleSoon() {
+    clearTimeout(this._settleTimer);
+    this._settleTimer = setTimeout(() => {
+      if (this._dragging) return;
+      this.target.classList.remove('moving');
+      if (this.onSettle) this.onSettle(this.scale);
+    }, 180);
   }
 
   apply() {
+    this.target.classList.add('moving');
+    this._settleSoon();
     this.target.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.scale})`;
     if (this.onZoom) this.onZoom(this.scale);
   }
