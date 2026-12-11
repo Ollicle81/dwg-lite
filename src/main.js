@@ -43,6 +43,7 @@ const state = {
   visible: new Map(),
   layerElements: new Map(),
   objectCount: 0,
+  parsing: false,
 };
 
 const measure = {
@@ -63,15 +64,103 @@ pz.onFit = () => fitView();
 let libredwgPromise = null;
 function ensureLibreDwg() {
   if (!libredwgPromise) {
-    libredwgPromise = LibreDwg.create();
+    libredwgPromise = Promise.race([
+      LibreDwg.create(),
+      new Promise((_, reject) => {
+        setTimeout(() => {
+          const err = new Error('The drawing parser failed to start. Your browser may be outdated — try a recent Chrome, Edge, Firefox, or Safari.');
+          err.infra = true;
+          reject(err);
+        }, 60000);
+      }),
+    ]);
+    libredwgPromise.catch(() => {
+      libredwgPromise = null;
+    });
   }
   return libredwgPromise;
 }
 
+let worker = null;
+let workerBroken = false;
+let workerSeq = 0;
+const pendingParses = new Map();
+
+function getWorker() {
+  if (workerBroken || typeof Worker === 'undefined') return null;
+  if (worker) return worker;
+  try {
+    worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (e) => {
+      const { id, result, error, infra } = e.data;
+      const pending = pendingParses.get(id);
+      if (!pending) return;
+      pendingParses.delete(id);
+      if (error != null) {
+        const err = new Error(error);
+        err.infra = Boolean(infra);
+        pending.reject(err);
+      } else {
+        pending.resolve(result);
+      }
+    };
+    worker.onerror = () => {
+      workerBroken = true;
+      worker = null;
+      for (const pending of pendingParses.values()) {
+        const err = new Error('worker failed');
+        err.infra = true;
+        pending.reject(err);
+      }
+      pendingParses.clear();
+    };
+  } catch {
+    workerBroken = true;
+    return null;
+  }
+  return worker;
+}
+
+function parseInWorker(buffer, fileType) {
+  const w = getWorker();
+  if (!w) return null;
+  const id = ++workerSeq;
+  return new Promise((resolve, reject) => {
+    pendingParses.set(id, { resolve, reject });
+    w.postMessage({ id, payload: { buffer, fileType } });
+  }).finally(() => {
+    pendingParses.delete(id);
+  });
+}
+
+let busyTimer = null;
 function setBusy(busy, label = 'Parsing drawing…') {
   els.loading.hidden = !busy;
   if (busy) {
+    els.loading.dataset.label = label;
     els.loading.querySelector('span').textContent = label;
+  } else if (busyTimer) {
+    clearInterval(busyTimer);
+    busyTimer = null;
+  }
+}
+
+function startBusyTimer() {
+  stopBusyTimer();
+  const started = Date.now();
+  busyTimer = setInterval(() => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (seconds < 3 || els.loading.hidden) return;
+    const base = els.loading.dataset.label ?? 'Working…';
+    const extra = seconds >= 45 ? ' — large drawings can take a minute or more' : '';
+    els.loading.querySelector('span').textContent = `${base} (${seconds}s${extra})`;
+  }, 1000);
+}
+
+function stopBusyTimer() {
+  if (busyTimer) {
+    clearInterval(busyTimer);
+    busyTimer = null;
   }
 }
 
@@ -85,35 +174,68 @@ function showError(message) {
 
 async function openFile(file) {
   if (!file) return;
+  if (state.parsing) {
+    showError('Still parsing the previous file — please wait a moment.');
+    return;
+  }
+  state.parsing = true;
   els.error.hidden = true;
   setBusy(true, 'Loading parser…');
-  await new Promise((r) => setTimeout(r, 30));
+  startBusyTimer();
   try {
-    const libredwg = await ensureLibreDwg();
-    setBusy(true, 'Parsing drawing…');
-    await new Promise((r) => setTimeout(r, 30));
     const buffer = await file.arrayBuffer();
-    const isDxf = /\.dxf$/i.test(file.name);
-    const dwg = libredwg.dwg_read_data(buffer, isDxf ? Dwg_File_Type.DXF : Dwg_File_Type.DWG);
-    if (!dwg) throw new Error('Could not read this file. It may be corrupted or an unsupported format.');
-    const db = libredwg.convert(dwg);
-    libredwg.dwg_free(dwg);
-    const raw = libredwg.dwg_to_svg(db);
-    render(file, db, raw);
+    const fileType = /\.dxf$/i.test(file.name) ? Dwg_File_Type.DXF : Dwg_File_Type.DWG;
+    let result = null;
+    let parseError = null;
+    try {
+      setBusy(true, 'Parsing drawing…');
+      result = await parseInWorker(buffer, fileType);
+    } catch (err) {
+      if (err.infra) {
+        console.warn('Worker parse unavailable, falling back to main thread:', err);
+      } else {
+        parseError = err;
+      }
+    }
+    if (!result && !parseError) {
+      setBusy(true, 'Parsing drawing…');
+      result = await parseOnMainThread(buffer, fileType);
+    }
+    if (parseError) throw parseError;
+    render(file, result);
   } catch (err) {
     console.error(err);
     showError(`Failed to open “${file.name}”: ${err.message}`);
+  } finally {
+    state.parsing = false;
+    stopBusyTimer();
     setBusy(false);
   }
 }
 
-function render(file, db, raw) {
+async function parseOnMainThread(buffer, fileType) {
+  const libredwg = await ensureLibreDwg();
+  await new Promise((r) => setTimeout(r, 30));
+  const dwg = libredwg.dwg_read_data(buffer, fileType);
+  if (!dwg) throw new Error('Could not read this file. It may be corrupted or an unsupported format.');
+  const db = libredwg.convert(dwg);
+  libredwg.dwg_free(dwg);
+  const svg = libredwg.dwg_to_svg(db);
   const layerByHandle = buildLayerIndex(db);
-  state.layers = collectLayers(db, layerByHandle);
+  return {
+    svg,
+    layers: collectLayers(db, layerByHandle),
+    layerIndex: [...layerByHandle.entries()],
+    entityCount: db.entities.length,
+  };
+}
+
+function render(file, result) {
+  const layerByHandle = new Map(result.layerIndex);
+  state.layers = result.layers;
   state.visible = new Map(state.layers.map((l) => [l.name, !l.off && !l.frozen]));
-  const { markup, viewBox } = parseSvg(annotateLayers(raw, layerByHandle));
+  const { markup, viewBox } = parseSvg(annotateLayers(result.svg, layerByHandle));
   if (!viewBox) {
-    setBusy(false);
     showError(`“${file.name}” contains no visible model-space geometry.`);
     return;
   }
@@ -121,7 +243,7 @@ function render(file, db, raw) {
   state.fileSize = file.size;
   state.svgMarkup = markup;
   state.viewBox = viewBox;
-  state.objectCount = db.entities.length;
+  state.objectCount = result.entityCount;
   state.layerElements = new Map();
 
   els.holder.innerHTML = markup;
