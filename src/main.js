@@ -265,12 +265,14 @@ function render(file, result) {
   els.empty.hidden = true;
   els.holder.hidden = false;
   setBusy(false);
-  if (!state.themeOverride) {
-    const detected = detectCanvasTheme(markup);
-    if (detected) document.body.classList.toggle('dark', detected === 'dark');
+  const detected = detectCanvasTheme(markup);
+  els.holder.classList.toggle('light-ink', detected === 'dark');
+  if (!state.themeOverride && detected) {
+    document.body.classList.toggle('dark', detected === 'dark');
   }
   fitView();
   buildLayerPanel();
+  els.layerPanel.hidden = false;
   updateFileStatus();
 }
 

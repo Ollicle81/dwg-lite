@@ -80,7 +80,9 @@ button.link { border: none; padding: 2px 4px; color: var(--accent); text-decorat
 
 #holder { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
 #holder svg { display: block; }
-body.dark #holder { filter: invert(1) hue-rotate(180deg); }
+/* Invert only when the drawing's ink would clash with the canvas. */
+body.dark #holder:not(.light-ink),
+body:not(.dark) #holder.light-ink { filter: invert(1) hue-rotate(180deg); }
 
 #measure-overlay {
   position: absolute;
