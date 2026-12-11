@@ -38,8 +38,10 @@ The app is plain HTML/CSS/JS with no build step:
 - [`src/dwg.js`](src/dwg.js) annotates each SVG element with its layer (the
   parser emits per-entity `id` attributes which are joined back to layer names)
   and extracts the layer table for the panel.
-- [`src/panzoom.js`](src/panzoom.js) is a small pan/zoom controller around the
-  rendered SVG.
+- [`src/svg.js`](src/svg.js) works around gaps in the parser's SVG output.
+- [`src/scene.js`](src/scene.js) flattens that SVG into line and text lists, and
+  [`src/canvas.js`](src/canvas.js) draws the visible part onto a canvas.
+- [`src/panzoom.js`](src/panzoom.js) is a small pan/zoom controller.
 - [`src/main.js`](src/main.js) wires file opening, the layer panel, theming,
   and SVG export.
 

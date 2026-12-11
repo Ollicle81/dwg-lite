@@ -3,6 +3,8 @@ import { aciToHex, annotateLayers, buildLayerIndex, collectLayers, detectCanvasT
 import { angleDeg, dist, formatAngle, formatLength } from './measure.js';
 import { PanZoom } from './panzoom.js';
 import { toSvg } from './svg.js';
+import { buildScene } from './scene.js';
+import { drawScene } from './canvas.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -40,9 +42,10 @@ const state = {
   fileSize: 0,
   svgMarkup: null,
   viewBox: null,
+  scene: null,
+  lightInk: false,
   layers: [],
   visible: new Map(),
-  layerElements: new Map(),
   objectCount: 0,
   parsing: false,
   themeOverride: false,
@@ -56,16 +59,26 @@ const measure = {
   downPos: null,
 };
 
-const pz = new PanZoom(els.viewport, els.holder);
+const pz = new PanZoom(els.viewport);
 pz.onZoom = (scale) => {
   els.statusZoom.textContent = `${Math.round(scale * 100)}%`;
-  renderMeasure();
-};
-pz.onSettle = (scale) => {
-  // Keep linework about one screen pixel wide. This redraws everything, so wait until still.
-  els.holder.querySelector('svg > g')?.setAttribute('stroke-width', String(1 / scale));
+  requestDraw();
 };
 pz.onFit = () => fitView();
+
+let drawQueued = false;
+// At most one redraw per screen refresh, however many pointer events arrive.
+function requestDraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    const dark = document.body.classList.contains('dark');
+    drawScene(els.holder, state.scene, pz, (name) => state.visible.get(name) ?? true, dark !== state.lightInk);
+    renderMeasure();
+  });
+}
+new ResizeObserver(requestDraw).observe(els.viewport);
 
 let libredwgPromise = null;
 function ensureLibreDwg() {
@@ -250,17 +263,9 @@ function render(file, result) {
   state.svgMarkup = markup;
   state.viewBox = viewBox;
   state.objectCount = result.entityCount;
-  state.layerElements = new Map();
-
-  els.holder.innerHTML = markup;
-  els.holder.style.width = `${viewBox.w}px`;
-  els.holder.style.height = `${viewBox.h}px`;
-  for (const g of els.holder.querySelectorAll('g[data-layer]')) {
-    const name = g.getAttribute('data-layer');
-    if (!state.layerElements.has(name)) state.layerElements.set(name, []);
-    state.layerElements.get(name).push(g);
-  }
-  applyVisibility();
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  state.scene = buildScene(template.content.querySelector('svg'), viewBox);
 
   measure.chains = [];
   measure.current = null;
@@ -271,7 +276,7 @@ function render(file, result) {
   els.holder.hidden = false;
   setBusy(false);
   const detected = detectCanvasTheme(markup);
-  els.holder.classList.toggle('light-ink', detected === 'dark');
+  state.lightInk = detected === 'dark';
   if (!state.themeOverride && detected) {
     document.body.classList.toggle('dark', detected === 'dark');
   }
@@ -279,15 +284,6 @@ function render(file, result) {
   buildLayerPanel();
   els.layerPanel.hidden = false;
   updateFileStatus();
-}
-
-function applyVisibility() {
-  for (const layer of state.layers) {
-    const visible = state.visible.get(layer.name) ?? true;
-    for (const el of state.layerElements.get(layer.name) ?? []) {
-      el.style.display = visible ? '' : 'none';
-    }
-  }
 }
 
 function fitView() {
@@ -315,7 +311,7 @@ function buildLayerPanel() {
     checkbox.checked = state.visible.get(layer.name) ?? true;
     checkbox.addEventListener('change', () => {
       state.visible.set(layer.name, checkbox.checked);
-      applyVisibility();
+      requestDraw();
     });
 
     const swatch = document.createElement('span');
@@ -351,12 +347,14 @@ function setAllLayers(visible) {
   for (const checkbox of els.layerList.querySelectorAll('input[type="checkbox"]')) {
     checkbox.checked = visible;
   }
-  applyVisibility();
+  requestDraw();
 }
 
 async function exportSvg() {
   if (!state.svgMarkup) return;
-  const clone = els.holder.querySelector('svg').cloneNode(true);
+  const template = document.createElement('template');
+  template.innerHTML = state.svgMarkup;
+  const clone = template.content.querySelector('svg');
   for (const layer of state.layers) {
     if (state.visible.get(layer.name) ?? true) continue;
     for (const g of clone.querySelectorAll(`g[data-layer="${CSS.escape(layer.name)}"]`)) {
@@ -466,28 +464,20 @@ function updateCoords(e) {
 
 function drawingFromEvent(e) {
   if (!state.viewBox) return null;
-  const svg = els.holder.querySelector('svg');
-  if (!svg) return null;
-  const r = svg.getBoundingClientRect();
-  if (r.width === 0 || r.height === 0) return null;
+  const vp = els.viewport.getBoundingClientRect();
   const vb = state.viewBox;
   return {
-    x: vb.x + ((e.clientX - r.left) / r.width) * vb.w,
-    y: -(vb.y + ((e.clientY - r.top) / r.height) * vb.h),
+    x: vb.x + (e.clientX - vp.left - pz.tx) / pz.scale,
+    y: -(vb.y + (e.clientY - vp.top - pz.ty) / pz.scale),
   };
 }
 
 function screenFromDrawing(p) {
   if (!state.viewBox) return null;
-  const svg = els.holder.querySelector('svg');
-  if (!svg) return null;
-  const r = svg.getBoundingClientRect();
-  const vp = els.viewport.getBoundingClientRect();
-  if (r.width === 0 || r.height === 0) return null;
   const vb = state.viewBox;
   return {
-    x: ((p.x - vb.x) / vb.w) * r.width + (r.left - vp.left),
-    y: ((-p.y - vb.y) / vb.h) * r.height + (r.top - vp.top),
+    x: (p.x - vb.x) * pz.scale + pz.tx,
+    y: (-p.y - vb.y) * pz.scale + pz.ty,
   };
 }
 
@@ -507,6 +497,7 @@ els.btnTheme.addEventListener('click', () => {
   const dark = !document.body.classList.contains('dark');
   document.body.classList.toggle('dark', dark);
   state.themeOverride = true;
+  requestDraw();
 });
 els.layerShowAll.addEventListener('click', () => setAllLayers(true));
 els.layerHideAll.addEventListener('click', () => setAllLayers(false));
