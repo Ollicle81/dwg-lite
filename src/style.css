@@ -194,6 +194,7 @@ body.dragging #stage { outline: 2px dashed var(--accent); outline-offset: -6px; 
   z-index: 20;
   font-weight: 600;
 }
+#loading[hidden] { display: none; }
 
 .spinner {
   width: 22px;
