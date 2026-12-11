@@ -2,6 +2,7 @@ import { LibreDwg, Dwg_File_Type } from '../vendor/dist/libredwg-web.js';
 import { aciToHex, annotateLayers, buildLayerIndex, collectLayers, detectCanvasTheme, formatBytes, parseSvg } from './dwg.js';
 import { angleDeg, dist, formatAngle, formatLength } from './measure.js';
 import { PanZoom } from './panzoom.js';
+import { toSvg } from './svg.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -58,6 +59,8 @@ const measure = {
 const pz = new PanZoom(els.viewport, els.holder);
 pz.onZoom = (scale) => {
   els.statusZoom.textContent = `${Math.round(scale * 100)}%`;
+  // Keep linework about one screen pixel wide at any zoom.
+  els.holder.querySelector('svg > g')?.setAttribute('stroke-width', String(1 / scale));
   renderMeasure();
 };
 pz.onFit = () => fitView();
@@ -221,7 +224,7 @@ async function parseOnMainThread(buffer, fileType) {
   if (!dwg) throw new Error('Could not read this file. It may be corrupted or an unsupported format.');
   const db = libredwg.convert(dwg);
   libredwg.dwg_free(dwg);
-  const svg = libredwg.dwg_to_svg(db);
+  const svg = toSvg(libredwg, db);
   const layerByHandle = buildLayerIndex(db);
   return {
     svg,
@@ -358,6 +361,11 @@ async function exportSvg() {
       g.remove();
     }
   }
+  // The saved file does not get style.css, so carry the hairline rule with it.
+  clone.querySelector(':scope > g').setAttribute('stroke-width', '1');
+  const hairlines = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  hairlines.textContent = 'line, path, circle, ellipse { vector-effect: non-scaling-stroke; }';
+  clone.prepend(hairlines);
   const blob = new Blob(['<?xml version="1.0"?>\n', new XMLSerializer().serializeToString(clone)], {
     type: 'image/svg+xml',
   });

@@ -1,5 +1,6 @@
 import { LibreDwg, Dwg_File_Type } from '../vendor/dist/libredwg-web.js';
 import { buildLayerIndex, collectLayers } from './dwg.js';
+import { toSvg } from './svg.js';
 
 const CREATE_TIMEOUT_MS = 60000;
 
@@ -32,7 +33,7 @@ async function parseDrawing(payload) {
   }
   const db = libredwg.convert(dwg);
   libredwg.dwg_free(dwg);
-  const svg = libredwg.dwg_to_svg(db);
+  const svg = toSvg(libredwg, db);
   const layerByHandle = buildLayerIndex(db);
   const layers = collectLayers(db, layerByHandle);
   return {

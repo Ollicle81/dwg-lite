@@ -78,8 +78,10 @@ button.link { border: none; padding: 2px 4px; color: var(--accent); text-decorat
 #viewport:active { cursor: grabbing; }
 #viewport.measuring { cursor: crosshair; }
 
-#holder { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+#holder { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 #holder svg { display: block; }
+/* Scaled-up blocks must not thicken their lines. Bare selectors also reach <use> copies. */
+line, path, circle, ellipse { vector-effect: non-scaling-stroke; }
 /* Invert only when the drawing's ink would clash with the canvas. */
 body.dark #holder:not(.light-ink),
 body:not(.dark) #holder.light-ink { filter: invert(1) hue-rotate(180deg); }
