@@ -1,5 +1,5 @@
 import { LibreDwg, Dwg_File_Type } from '../vendor/dist/libredwg-web.js';
-import { aciToHex, annotateLayers, buildLayerIndex, collectLayers, formatBytes, parseSvg } from './dwg.js';
+import { aciToHex, annotateLayers, buildLayerIndex, collectLayers, detectCanvasTheme, formatBytes, parseSvg } from './dwg.js';
 import { angleDeg, dist, formatAngle, formatLength } from './measure.js';
 import { PanZoom } from './panzoom.js';
 
@@ -44,6 +44,7 @@ const state = {
   layerElements: new Map(),
   objectCount: 0,
   parsing: false,
+  themeOverride: false,
 };
 
 const measure = {
@@ -264,6 +265,10 @@ function render(file, result) {
   els.empty.hidden = true;
   els.holder.hidden = false;
   setBusy(false);
+  if (!state.themeOverride) {
+    const detected = detectCanvasTheme(markup);
+    if (detected) document.body.classList.toggle('dark', detected === 'dark');
+  }
   fitView();
   buildLayerPanel();
   updateFileStatus();
@@ -487,7 +492,9 @@ els.btnLayers.addEventListener('click', () => {
   els.layerPanel.hidden = !els.layerPanel.hidden;
 });
 els.btnTheme.addEventListener('click', () => {
-  document.body.classList.toggle('dark');
+  const dark = !document.body.classList.contains('dark');
+  document.body.classList.toggle('dark', dark);
+  state.themeOverride = true;
 });
 els.layerShowAll.addEventListener('click', () => setAllLayers(true));
 els.layerHideAll.addEventListener('click', () => setAllLayers(false));

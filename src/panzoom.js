@@ -84,6 +84,7 @@ export class PanZoom {
   fit(viewBox) {
     if (!viewBox || !(viewBox.w > 0) || !(viewBox.h > 0)) return false;
     const rect = this.container.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) return false;
     const s = Math.min(rect.width / viewBox.w, rect.height / viewBox.h) * 0.92;
     this.scale = s;
     this.tx = (rect.width - viewBox.w * s) / 2;

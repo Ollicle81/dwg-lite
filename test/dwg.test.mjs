@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aciToHex, annotateLayers, buildLayerIndex, collectLayers, formatBytes, parseSvg } from '../src/dwg.js';
+import { aciToHex, annotateLayers, buildLayerIndex, collectLayers, detectCanvasTheme, formatBytes, parseSvg } from '../src/dwg.js';
 
 const db = {
   entities: [
@@ -81,6 +81,20 @@ test('aciToHex maps standard and off-palette indices', () => {
   assert.equal(aciToHex(1), '#FF0000');
   assert.equal(aciToHex(255), '#FFFFFF');
   assert.match(aciToHex(42), /^hsl\(/);
+});
+
+test('detectCanvasTheme picks dark for white-dominant drawings', () => {
+  const svg = '<g stroke="#000000"><g stroke="rgb(255,255,255)"><line /></g></g>';
+  assert.equal(detectCanvasTheme(svg), 'dark');
+});
+
+test('detectCanvasTheme picks light for dark-dominant drawings', () => {
+  const svg = '<g stroke="rgb(30,30,30)"><line /></g><g fill="rgb(0,0,0)"><text /></g>';
+  assert.equal(detectCanvasTheme(svg), 'light');
+});
+
+test('detectCanvasTheme returns null without rgb colors', () => {
+  assert.equal(detectCanvasTheme('<g stroke="#000000"><line /></g>'), null);
 });
 
 test('formatBytes uses human units', () => {

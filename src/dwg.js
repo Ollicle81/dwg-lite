@@ -77,6 +77,19 @@ export function parseSvg(svg) {
   return { markup, viewBox: viewBox.w > 0 && viewBox.h > 0 ? viewBox : null };
 }
 
+export function detectCanvasTheme(svgMarkup) {
+  const luminances = [];
+  const re = /(?:stroke|fill)="rgb\((\d+),\s*(\d+),\s*(\d+)\)"/g;
+  let match;
+  while ((match = re.exec(svgMarkup)) !== null) {
+    const [r, g, b] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    luminances.push((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255);
+  }
+  if (luminances.length === 0) return null;
+  const avg = luminances.reduce((a, b) => a + b, 0) / luminances.length;
+  return avg > 0.55 ? 'dark' : 'light';
+}
+
 export function formatBytes(size) {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
