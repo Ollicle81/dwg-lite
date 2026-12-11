@@ -128,6 +128,7 @@ button.active { background: var(--accent); border-color: var(--accent); color: #
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   z-index: 10;
 }
+#layer-panel[hidden] { display: none; }
 
 .panel-head {
   display: flex;
@@ -164,6 +165,7 @@ button.active { background: var(--accent); border-color: var(--accent); color: #
   z-index: 5;
   pointer-events: none;
 }
+#empty[hidden] { display: none; }
 
 .empty-card {
   pointer-events: auto;
